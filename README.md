@@ -1,6 +1,6 @@
 # Prévision météorologique par Deep Learning
 
-**Étudiant :** Alban Komla HENOVI  
+**Groupe :** Groupe 2 (MSCM)  
 **Cours :** Atelier de Deep Learning dans le cadre du cours de Machine Learning, Deep Learning et Image Processing
 **Encadrante :** Mme Ayah LYACOUBI
 
@@ -14,7 +14,7 @@ qui fournit une réanalyse ERA5.
 Le notebook compare trois approches :
 
 - une prévision zéro-shot avec Chronos-2 ;
-- une adaptation de Chronos-2 par fine-tuning LoRA ;
+- une adaptation de Chronos-2 par LoRA lorsque `peft` est disponible, sinon par fine-tuning complet ;
 - un réseau récurrent GRU entraîné avec PyTorch ;
 - un réseau récurrent LSTM entraîné avec PyTorch.
 
@@ -49,9 +49,9 @@ comme période de test chronologique.
 
 Chronos-2 est un modèle préentraîné de prévision de séries temporelles. Le
 projet l'évalue d'abord en mode zero-shot, puis adapte une copie du modèle aux
-données météorologiques locales avec un fine-tuning LoRA. Les poids principaux
-du modèle restent préservés et seuls des adaptateurs de faible rang sont
-entraînés. Le jeu de test final n'est jamais utilisé pendant cette adaptation.
+données météorologiques locales. Le notebook sélectionne LoRA lorsque `peft`
+est disponible ; sinon, il utilise explicitement un fine-tuning complet. Le
+jeu de test final n'est jamais utilisé pendant cette adaptation.
 
 Cette démarche démontre la capacité à prendre en main un modèle de Deep
 Learning déjà entraîné, à préparer des données spécifiques, à déployer un
