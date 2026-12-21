@@ -1,0 +1,111 @@
+# Prévision météorologique par Deep Learning
+
+**Étudiant :** Alban Komla HENOVI  
+**Cours :** Atelier de Deep Learning dans le cadre du cours de Machine Learning, Deep Learning et Image Processing
+**Encadrante :** Mme Ayah LYACOUBI
+
+## Objectif
+
+Ce projet étudie la prévision de la température moyenne du lendemain à partir
+de données météorologiques historiques pour la région de Rabat-Salé, au Maroc.
+Les données journalières sont récupérées depuis l'API historique Open-Meteo,
+qui fournit une réanalyse ERA5.
+
+Le notebook compare trois approches :
+
+- une prévision zéro-shot avec Chronos-2 ;
+- une adaptation de Chronos-2 par fine-tuning LoRA ;
+- un réseau récurrent GRU entraîné avec PyTorch ;
+- un réseau récurrent LSTM entraîné avec PyTorch.
+
+## Modèle préentraîné et apprentissage par transfert
+
+Le projet comprend une démonstration de prise en main d'un modèle de Deep
+Learning déjà entraîné. Chronos-2 est chargé depuis un modèle préentraîné et
+utilisé en mode **zero-shot** pour produire des prévisions sans réentraîner ses
+poids. Cette étape relève de l'utilisation d'un modèle préentraîné et constitue
+une base solide pour une démarche de transfert learning ; le transfert learning
+au sens strict nécessiterait ici une adaptation supplémentaire, par exemple un
+fine-tuning ou l'entraînement d'une tête sur les représentations du modèle.
+
+En parallèle, les modèles GRU et LSTM sont entraînés localement avec PyTorch.
+La comparaison permet de distinguer clairement l'utilisation d'un modèle
+préentraîné, l'entraînement supervisé d'architectures récurrentes et l'analyse
+quantitative de leurs performances.
+
+Ce projet met donc en évidence les compétences suivantes :
+
+- prise en main et déploiement d'un modèle préentraîné ;
+- appropriation et préparation d'une base de données météorologiques ;
+- conception d'un protocole d'évaluation chronologique ;
+- entraînement, comparaison et analyse de modèles Deep Learning ;
+- interprétation des métriques et des résultats expérimentaux.
+
+Une fenêtre de sept jours est utilisée pour prévoir la température du jour
+suivant. L'évaluation porte sur les 60 derniers jours de la série, conservés
+comme période de test chronologique.
+
+## Apprentissage par transfert et fine-tuning
+
+Chronos-2 est un modèle préentraîné de prévision de séries temporelles. Le
+projet l'évalue d'abord en mode zero-shot, puis adapte une copie du modèle aux
+données météorologiques locales avec un fine-tuning LoRA. Les poids principaux
+du modèle restent préservés et seuls des adaptateurs de faible rang sont
+entraînés. Le jeu de test final n'est jamais utilisé pendant cette adaptation.
+
+Cette démarche démontre la capacité à prendre en main un modèle de Deep
+Learning déjà entraîné, à préparer des données spécifiques, à déployer un
+protocole d'adaptation et à comparer objectivement les performances avant et
+après fine-tuning.
+
+## Arborescence
+
+```text
+dl_prevision_meteo_g2/
+├── data/                         # données générées localement
+├── models/                       # poids et paramètres sauvegardés
+├── notebooks/
+│   └── 01_weather_forecasting.ipynb
+├── src/                          # code factorisé du projet
+├── tests/                        # tests futurs
+├── requirements.txt
+└── README.md
+```
+
+## Installation
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+Ouvrir ensuite `notebooks/01_weather_forecasting.ipynb` et exécuter les
+cellules dans l'ordre. Le notebook télécharge automatiquement les données
+Open-Meteo et sauvegarde localement les poids du GRU ainsi que les paramètres
+du normaliseur.
+
+## Données et variables
+
+La période étudiée couvre 2023–2025. Les variables utilisées sont :
+
+- température moyenne à 2 m ;
+- précipitations cumulées ;
+- pression de surface moyenne ;
+- vitesse maximale du vent à 10 m ;
+- humidité relative moyenne à 2 m.
+
+Les données sont agrégées au pas journalier par l'API Open-Meteo et nettoyées
+avant l'entraînement.
+
+## Évaluation
+
+Les modèles sont comparés avec la MAE, la RMSE et le coefficient de détermination
+R². Le découpage respecte l'ordre temporel afin d'éviter une fuite d'information
+entre l'entraînement et le test.
+
+## Références
+
+- [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)
+- [Chronos-2](https://huggingface.co/amazon/chronos-2)
+- [PyTorch documentation](https://pytorch.org/docs/stable/)
