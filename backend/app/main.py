@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import json
+import os
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+
+OPEN_METEO_FORECAST = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
+ROOT = Path(__file__).resolve().parents[2]
+
+app = FastAPI(
+    title="Météo Atlas API",
+    version="0.1.0",
+    description="API météo géospatiale pour la prévision à court terme.",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",")],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class Location(BaseModel):
+    name: str
+    latitude: float
+    longitude: float
+    country: str | None = None
+    admin1: str | None = None
+
+
+class SearchResponse(BaseModel):
+    results: list[Location]
+
+
+def _weather_code_label(code: int | None) -> str:
+    labels = {
+        0: "Ciel dégagé",
+        1: "Principalement dégagé",
+        2: "Partiellement nuageux",
+        3: "Couvert",
+        45: "Brouillard",
+        48: "Brouillard givrant",
+        51: "Bruine légère",
+        53: "Bruine modérée",
+        55: "Bruine dense",
+        61: "Pluie faible",
+        63: "Pluie modérée",
+        65: "Pluie forte",
+        71: "Neige faible",
+        73: "Neige modérée",
+        75: "Neige forte",
+        80: "Averses faibles",
+        81: "Averses modérées",
+        82: "Averses fortes",
+        95: "Orage",
+        96: "Orage avec grêle",
+        99: "Orage intense",
+    }
+    return labels.get(code or 0, "Conditions variables")
+
+
+async def _get_json(url: str, params: dict[str, Any]) -> dict[str, Any]:
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.get(url, params=params)
+            response.raise_for_status()
+            return response.json()
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Service météo indisponible : {exc}") from exc
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "service": "meteo-atlas-api"}
+
+
+@app.get("/api/geocode", response_model=SearchResponse)
+async def geocode(q: str = Query(min_length=2, max_length=80)) -> SearchResponse:
+    payload = await _get_json(
+        OPEN_METEO_GEOCODING,
+        {"name": q, "count": 6, "language": "fr", "format": "json"},
+    )
+    results = [
+        Location(
+            name=item["name"],
+            latitude=item["latitude"],
+            longitude=item["longitude"],
+            country=item.get("country"),
+            admin1=item.get("admin1"),
+        )
+        for item in payload.get("results", [])
+    ]
+    return SearchResponse(results=results)
+
+
+@app.get("/api/weather")
+async def weather(
+    lat: float = Query(33.5731, ge=-90, le=90),
+    lon: float = Query(-7.5898, ge=-180, le=180),
+) -> dict[str, Any]:
+    payload = await _get_json(
+        OPEN_METEO_FORECAST,
+        {
+            "latitude": lat,
+            "longitude": lon,
+            "timezone": "auto",
+            "forecast_days": 7,
+            "current": [
+                "temperature_2m",
+                "relative_humidity_2m",
+                "apparent_temperature",
+                "is_day",
+                "precipitation",
+                "weather_code",
+                "wind_speed_10m",
+            ],
+            "hourly": ["temperature_2m", "precipitation_probability", "weather_code"],
+            "daily": [
+                "weather_code",
+                "temperature_2m_max",
+                "temperature_2m_min",
+                "apparent_temperature_max",
+                "precipitation_probability_max",
+                "sunrise",
+                "sunset",
+            ],
+        },
+    )
+
+    current = payload.get("current", {})
+    current["weather_label"] = _weather_code_label(current.get("weather_code"))
+    daily = payload.get("daily", {})
+    daily["weather_labels"] = [_weather_code_label(code) for code in daily.get("weather_code", [])]
+    return {
+        "location": {"latitude": lat, "longitude": lon, "timezone": payload.get("timezone")},
+        "current": current,
+        "daily": daily,
+        "hourly": payload.get("hourly", {}),
+        "units": {"temperature": "°C", "wind": "km/h", "precipitation": "mm"},
+        "source": "Open-Meteo / ERA5",
+    }
+
+
+@app.get("/api/model-info")
+async def model_info() -> dict[str, Any]:
+    checkpoint = ROOT / "models" / "gru_meteo.pth"
+    scaler = ROOT / "models" / "scaler_params.npz"
+    return {
+        "name": "GRU météo local",
+        "available": checkpoint.exists() and scaler.exists(),
+        "scope": "Rabat-Salé",
+        "horizon": "J+1",
+        "context_days": 7,
+        "note": "La prévision GRU est une estimation locale et ne remplace pas une prévision opérationnelle multi-sites.",
+    }
+

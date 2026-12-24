@@ -109,3 +109,42 @@ entre l'entraînement et le test.
 - [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)
 - [Chronos-2](https://huggingface.co/amazon/chronos-2)
 - [PyTorch documentation](https://pytorch.org/docs/stable/)
+
+## Géoweb — Météo Atlas
+
+Le projet comprend une interface cartographique premium construite avec React,
+Leaflet et une API FastAPI. Elle permet de rechercher une ville, d'explorer la
+carte par clic, de consulter la situation actuelle, les prévisions à 7 jours et
+l'évolution horaire sur 24 heures. Les données sont servies par le backend
+depuis Open-Meteo afin de centraliser les appels et de préparer un déploiement
+propre.
+
+### Lancement local
+
+```powershell
+# Terminal 1 — API
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements.txt
+uvicorn backend.app.main:app --reload --port 8000
+
+# Terminal 2 — frontend
+cd frontend
+npm install
+npm run dev
+```
+
+L'application est disponible sur `http://localhost:5173` et l'API sur
+`http://localhost:8000/docs`.
+
+### Lancement avec Docker
+
+```powershell
+docker compose up --build
+```
+
+Le frontend est alors disponible sur `http://localhost:8080`.
+
+Pour Netlify, le frontend peut être déployé comme site statique avec la
+variable `VITE_API_URL` pointant vers l'URL publique de l'API FastAPI. Le
+backend doit être hébergé séparément sur un service compatible Docker.
