@@ -18,12 +18,13 @@ import {
   LayersControl,
   MapContainer,
   Popup,
-  Rectangle,
   TileLayer,
   useMap,
   useMapEvents,
 } from "react-leaflet";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { featureCollection, polygon } from "@turf/helpers";
+import intersect from "@turf/intersect";
 
 const DEFAULT_LOCATION = { name: "Rabat-Salé", latitude: 34.02, longitude: -6.83, country: "Maroc" };
 const API_BASE = import.meta.env.VITE_API_URL || "";
@@ -113,6 +114,7 @@ function ForecastLayer({ points, boundary }) {
     return weights ? weighted / weights : 0;
   };
   const cells = [];
+  const boundaryFeature = boundary.features[0];
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
       const lat1 = south + ((north - south) * row) / rows;
@@ -121,12 +123,16 @@ function ForecastLayer({ points, boundary }) {
       const lon2 = west + ((east - west) * (col + 1)) / cols;
       const centerLat = (lat1 + lat2) / 2;
       const centerLon = (lon1 + lon2) / 2;
-      if (pointInGeometry(centerLon, centerLat, boundary.features[0].geometry)) cells.push({ lat: centerLat, lon: centerLon, lat1, lat2, lon1, lon2, temperature: interpolate(centerLat, centerLon) });
+      if (pointInGeometry(centerLon, centerLat, boundaryFeature.geometry)) {
+        const cellFeature = polygon([[[lon1, lat1], [lon2, lat1], [lon2, lat2], [lon1, lat2], [lon1, lat1]]]);
+        const clipped = intersect(featureCollection([cellFeature, boundaryFeature]));
+        if (clipped) cells.push({ lat: centerLat, lon: centerLon, temperature: interpolate(centerLat, centerLon), geometry: clipped });
+      }
     }
   }
   return <>
     {boundary?.features?.length > 0 && <GeoJSON data={boundary} style={{ color: "#135a91", weight: 2, fillColor: "#3b9be826", fillOpacity: 0.14, dashArray: "6 5" }} />}
-    {cells.map((cell) => <Rectangle key={`${cell.lat}-${cell.lon}`} bounds={[[cell.lat1, cell.lon1], [cell.lat2, cell.lon2]]} pathOptions={{ color: temperatureColor(cell.temperature), fillColor: temperatureColor(cell.temperature), fillOpacity: 0.34, weight: 0 }}><Popup><strong>{formatTemperature(cell.temperature)}C</strong><br />Interpolation spatiale de la température</Popup></Rectangle>)}
+    {cells.map((cell) => <GeoJSON key={`${cell.lat}-${cell.lon}`} data={cell.geometry} style={{ color: temperatureColor(cell.temperature), fillColor: temperatureColor(cell.temperature), fillOpacity: 0.34, weight: 0 }}><Popup><strong>{formatTemperature(cell.temperature)}C</strong><br />Interpolation spatiale de la température</Popup></GeoJSON>)}
   </>;
 }
 
