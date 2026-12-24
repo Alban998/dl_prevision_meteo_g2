@@ -65,6 +65,9 @@ function temperatureColor(value) {
 }
 
 function ForecastLayer({ points, boundary }) {
+  if (!boundary?.features?.length || !points?.length) {
+    return boundary?.features?.length > 0 ? <GeoJSON data={boundary} style={{ color: "#135a91", weight: 2, fillColor: "#3b9be826", fillOpacity: 0.14, dashArray: "6 5" }} /> : null;
+  }
   const coordinatePairs = [];
   const collectCoordinates = (value) => {
     if (!Array.isArray(value)) return;
