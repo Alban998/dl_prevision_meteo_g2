@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { CloudRain, Droplets, LocateFixed, Search, Thermometer, Wind, Sunrise, Sunset, X } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import WeatherMap from "./WeatherMap";
+import { directGrid, directWeather } from "./openMeteo";
 
 const DEFAULT_LOCATION = { name: "Rabat-Salé", latitude: 34.02, longitude: -6.83, country: "Maroc" };
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
 function formatTemperature(value) {
-  return Number.isFinite(Number(value)) ? `${Math.round(Number(value))}°` : "—";
+  return value != null && Number.isFinite(Number(value)) ? `${Math.round(Number(value))}°` : "—";
 }
 
 function formatDay(value, index) {
@@ -79,7 +80,7 @@ export default function App() {
   // Données fixes : chargées une seule fois.
   useEffect(() => {
     getJson("/api/boundary").then(setBoundary).catch(() => {});
-    getJson("/api/grid").then((d) => setPoints(d.points || [])).catch(() => {});
+    getJson("/api/grid").catch(() => directGrid()).then((d) => setPoints(d.points || [])).catch(() => {});
     getJson("/api/model-info").then(setModelInfo).catch(() => {});
   }, []);
 
@@ -87,8 +88,9 @@ export default function App() {
     const controller = new AbortController();
     setLoading(true);
     getJson(`/api/weather?lat=${location.latitude}&lon=${location.longitude}`, controller.signal)
+      .catch((e) => { if (e.name === "AbortError") throw e; return directWeather(location, controller.signal); })
       .then((data) => { setWeather(data); setSelectedDay(0); setError(""); setLoading(false); })
-      .catch((e) => { if (e.name !== "AbortError") { setError("Le service météo est momentanément indisponible."); setLoading(false); } });
+      .catch((e) => { if (e.name !== "AbortError") { setWeather(null); setError("Le service météo est momentanément indisponible."); setLoading(false); } });
     return () => controller.abort();
   }, [location]);
 
@@ -124,9 +126,9 @@ export default function App() {
           </div>
           <div className="stats">
             <Stat icon={Thermometer} label="Ressenti" value={formatTemperature(current.apparent_temperature)} />
-            <Stat icon={Wind} label="Vent" value={`${Math.round(current.wind_speed_10m ?? 0)} km/h`} />
+            <Stat icon={Wind} label="Vent" value={current.wind_speed_10m == null ? "—" : `${Math.round(current.wind_speed_10m)} km/h`} />
             <Stat icon={Droplets} label="Humidité" value={`${current.relative_humidity_2m ?? "—"} %`} />
-            <Stat icon={CloudRain} label="Précipitations" value={`${current.precipitation ?? 0} mm`} />
+            <Stat icon={CloudRain} label="Précipitations" value={current.precipitation == null ? "—" : `${current.precipitation} mm`} />
             <Stat icon={Sunrise} label="Lever" value={clock(daily.sunrise?.[selectedDay])} />
             <Stat icon={Sunset} label="Coucher" value={clock(daily.sunset?.[selectedDay])} />
           </div>

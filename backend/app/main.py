@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import time
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -69,14 +71,31 @@ def _weather_code_label(code: int | None) -> str:
     return labels.get(code or 0, "Conditions variables")
 
 
-async def _get_json(url: str, params: dict[str, Any]) -> dict[str, Any]:
-    try:
-        async with httpx.AsyncClient(timeout=20, trust_env=False) as client:
-            response = await client.get(url, params=params)
-            response.raise_for_status()
-            return response.json()
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"Service météo indisponible : {exc}") from exc
+CACHE_TTL = 900  # secondes
+_cache: dict[str, tuple[float, Any]] = {}
+_lock = asyncio.Lock()
+
+
+async def _get_json(url: str, params: dict[str, Any]) -> Any:
+    key = url + json.dumps(params, sort_keys=True)
+    # Le verrou évite que des visiteurs simultanés répètent le même appel.
+    async with _lock:
+        hit = _cache.get(key)
+        if hit and time.monotonic() - hit[0] < CACHE_TTL:
+            return hit[1]
+        try:
+            async with httpx.AsyncClient(timeout=8, trust_env=False) as client:
+                response = await client.get(url, params=params)
+                response.raise_for_status()
+                data = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            if hit:  # mieux vaut une donnée un peu ancienne qu'une erreur
+                return hit[1]
+            raise HTTPException(status_code=503, detail="Service météo indisponible") from exc
+        if len(_cache) >= 200:
+            _cache.clear()
+        _cache[key] = (time.monotonic(), data)
+        return data
 
 
 @app.get("/api/health")
@@ -111,8 +130,8 @@ async def weather(
     payload = await _get_json(
         OPEN_METEO_FORECAST,
         {
-            "latitude": lat,
-            "longitude": lon,
+            "latitude": round(lat, 2),
+            "longitude": round(lon, 2),
             "timezone": "auto",
             "forecast_days": 7,
             "current": [
