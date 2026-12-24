@@ -15,6 +15,7 @@ import {
 import {
   CircleMarker,
   GeoJSON,
+  LayersControl,
   MapContainer,
   Popup,
   Rectangle,
@@ -64,6 +65,23 @@ function temperatureColor(value) {
   return `hsl(${hue}, 82%, 48%)`;
 }
 
+function pointInRing(lon, lat, ring) {
+  let inside = false;
+  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index, index += 1) {
+    const [xi, yi] = ring[index];
+    const [xj, yj] = ring[previous];
+    const intersects = ((yi > lat) !== (yj > lat)) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInGeometry(lon, lat, geometry) {
+  if (!geometry) return false;
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  return polygons.some((polygon) => pointInRing(lon, lat, polygon[0]) && !polygon.slice(1).some((hole) => pointInRing(lon, lat, hole)));
+}
+
 function ForecastLayer({ points, boundary }) {
   if (!boundary?.features?.length || !points?.length) {
     return boundary?.features?.length > 0 ? <GeoJSON data={boundary} style={{ color: "#135a91", weight: 2, fillColor: "#3b9be826", fillOpacity: 0.14, dashArray: "6 5" }} /> : null;
@@ -101,12 +119,14 @@ function ForecastLayer({ points, boundary }) {
       const lat2 = south + ((north - south) * (row + 1)) / rows;
       const lon1 = west + ((east - west) * col) / cols;
       const lon2 = west + ((east - west) * (col + 1)) / cols;
-      cells.push({ lat: (lat1 + lat2) / 2, lon: (lon1 + lon2) / 2, lat1, lat2, lon1, lon2, temperature: interpolate((lat1 + lat2) / 2, (lon1 + lon2) / 2) });
+      const centerLat = (lat1 + lat2) / 2;
+      const centerLon = (lon1 + lon2) / 2;
+      if (pointInGeometry(centerLon, centerLat, boundary.features[0].geometry)) cells.push({ lat: centerLat, lon: centerLon, lat1, lat2, lon1, lon2, temperature: interpolate(centerLat, centerLon) });
     }
   }
   return <>
     {boundary?.features?.length > 0 && <GeoJSON data={boundary} style={{ color: "#135a91", weight: 2, fillColor: "#3b9be826", fillOpacity: 0.14, dashArray: "6 5" }} />}
-    {cells.map((cell) => <Rectangle key={`${cell.lat}-${cell.lon}`} bounds={[[cell.lat1, cell.lon1], [cell.lat2, cell.lon2]]} pathOptions={{ color: temperatureColor(cell.temperature), fillColor: temperatureColor(cell.temperature), fillOpacity: 0.48, weight: 0 }}><Popup><strong>{formatTemperature(cell.temperature)}C</strong><br />Interpolation spatiale de la température</Popup></Rectangle>)}
+    {cells.map((cell) => <Rectangle key={`${cell.lat}-${cell.lon}`} bounds={[[cell.lat1, cell.lon1], [cell.lat2, cell.lon2]]} pathOptions={{ color: temperatureColor(cell.temperature), fillColor: temperatureColor(cell.temperature), fillOpacity: 0.34, weight: 0 }}><Popup><strong>{formatTemperature(cell.temperature)}C</strong><br />Interpolation spatiale de la température</Popup></Rectangle>)}
   </>;
 }
 
@@ -200,7 +220,7 @@ export default function App() {
         <section className="workspace" id="carte">
           <div className="map-card">
             <div className="map-toolbar"><SearchBox onSelect={selectLocation} /><span className="map-hint">Cliquez sur la carte pour explorer une zone</span></div>
-            <div className="map-frame"><MapContainer center={[location.latitude, location.longitude]} zoom={8} scrollWheelZoom className="map"><TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /><MapViewport location={location} /><MapClick onSelect={selectLocation} /><ForecastLayer points={forecastGrid} boundary={boundary} /><CircleMarker center={[location.latitude, location.longitude]} radius={13} pathOptions={{ color: "#0b3f70", fillColor: "#55b4ff", fillOpacity: 0.9, weight: 3 }} /></MapContainer><div className="map-label"><span className="pulse" /> Prévision au sol <strong>{forecastGrid.length} points</strong><span className="map-temperature-legend"><i /> frais <i className="warm" /> chaud</span></div></div>
+            <div className="map-frame"><MapContainer center={[location.latitude, location.longitude]} zoom={8} scrollWheelZoom className="map"><LayersControl position="topright"><LayersControl.BaseLayer checked name="Clair — recommandé"><TileLayer attribution='&copy; <a href="https://carto.com/attributions">CARTO</a>' url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" /></LayersControl.BaseLayer><LayersControl.BaseLayer name="OpenStreetMap"><TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /></LayersControl.BaseLayer><LayersControl.BaseLayer name="Sombre"><TileLayer attribution='&copy; <a href="https://carto.com/attributions">CARTO</a>' url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" /></LayersControl.BaseLayer><LayersControl.BaseLayer name="Satellite"><TileLayer attribution="Tiles &copy; Esri" url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" /></LayersControl.BaseLayer></LayersControl><MapViewport location={location} /><MapClick onSelect={selectLocation} /><ForecastLayer points={forecastGrid} boundary={boundary} /><CircleMarker center={[location.latitude, location.longitude]} radius={13} pathOptions={{ color: "#0b3f70", fillColor: "#55b4ff", fillOpacity: 0.9, weight: 3 }} /></MapContainer><div className="map-label"><span className="pulse" /> Prévision au sol <strong>{forecastGrid.length} points</strong><span className="map-temperature-legend"><i /> frais <i className="warm" /> chaud</span></div></div>
           </div>
           <aside className="current-panel">
             <div className="panel-kicker">SITUATION ACTUELLE <span>•</span> {weather?.location?.timezone || "—"}</div>
