@@ -1,8 +1,8 @@
 # Prévision météorologique par Deep Learning
 
-**Groupe :** Groupe 2 (MSCM)  
+**Auteur :** Alban Komla HENOVI
 **Cours :** Atelier de Deep Learning dans le cadre du cours de Machine Learning, Deep Learning et Image Processing
-**Encadrante :** Mme Ayah LYACOUBI
+**Sous la supervision de :** Mme Ayah LYACOUBI
 
 ## Objectif
 
