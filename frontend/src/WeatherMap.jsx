@@ -86,8 +86,8 @@ function WeatherMap({ location, points, boundary, onSelect }) {
   return (
     <div className={expanded ? "map-frame expanded" : "map-frame"}>
       <MapContainer center={[location.latitude, location.longitude]} zoom={8} className="map">
-        <TileLayer key={String(satellite)} attribution={satellite ? "Tiles &copy; Esri" : "&copy; OpenStreetMap &copy; CARTO"}
-          url={satellite ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" : "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"} />
+        <TileLayer key={String(satellite)} className={satellite ? "" : "tiles-dark"} attribution={satellite ? "Tiles &copy; Esri" : "&copy; OpenStreetMap"}
+          url={satellite ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" : "https://tile.openstreetmap.org/{z}/{x}/{y}.png"} />
         {layer && field && <ImageOverlay url={field.url} bounds={field.bounds} opacity={0.55} />}
         {ring && <Polygon positions={ring.map(([lon, lat]) => [lat, lon])} interactive={false} pathOptions={{ color: "#fff", weight: 1.5, fill: false }} />}
         {valid.length > 0 && CITIES.map(([name, lat, lon]) => (

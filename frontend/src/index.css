@@ -59,3 +59,4 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8p
   .brand, .ghost span { display: none; }
 }
 @media (max-width: 420px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+.tiles-dark { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
