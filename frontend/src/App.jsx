@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import {
   CircleMarker,
+  GeoJSON,
   MapContainer,
+  Popup,
   TileLayer,
   useMap,
   useMapEvents,
@@ -51,6 +53,23 @@ function MapViewport({ location }) {
 function MapClick({ onSelect }) {
   useMapEvents({ click: (event) => onSelect({ name: "Point sélectionné", latitude: event.latlng.lat, longitude: event.latlng.lng }) });
   return null;
+}
+
+function temperatureColor(value) {
+  const min = 8;
+  const max = 32;
+  const ratio = Math.max(0, Math.min(1, (Number(value) - min) / (max - min)));
+  const hue = 220 - ratio * 205;
+  return `hsl(${hue}, 82%, 48%)`;
+}
+
+function ForecastLayer({ points, boundary }) {
+  return <>
+    {boundary?.features?.length > 0 && <GeoJSON data={boundary} style={{ color: "#135a91", weight: 2, fillColor: "#3b9be826", fillOpacity: 0.14, dashArray: "6 5" }} />}
+    {points.map((point) => <CircleMarker key={`${point.lat}-${point.lon}`} center={[point.lat, point.lon]} radius={10} pathOptions={{ color: temperatureColor(point.temperature), fillColor: temperatureColor(point.temperature), fillOpacity: 0.76, weight: 1.5 }}>
+      <Popup><strong>{formatTemperature(point.temperature)}C</strong><br />{point.weather_label}<br /><small>Vent {Math.round(point.wind_speed || 0)} km/h</small></Popup>
+    </CircleMarker>)}
+  </>;
 }
 
 function SearchBox({ onSelect }) {
@@ -95,6 +114,8 @@ export default function App() {
   const [location, setLocation] = useState(DEFAULT_LOCATION);
   const [weather, setWeather] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
+  const [forecastGrid, setForecastGrid] = useState([]);
+  const [boundary, setBoundary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -103,8 +124,10 @@ export default function App() {
     Promise.all([
       fetch(`${API_BASE}/api/weather?lat=${location.latitude}&lon=${location.longitude}`).then((response) => response.json()),
       fetch(`${API_BASE}/api/model-info`).then((response) => response.json()),
+      fetch(`${API_BASE}/api/grid?lat=${location.latitude}&lon=${location.longitude}`).then((response) => response.json()),
+      fetch(`${API_BASE}/api/boundary`).then((response) => response.json()),
     ])
-      .then(([weatherData, modelData]) => { setWeather(weatherData); setModelInfo(modelData); setError(""); })
+      .then(([weatherData, modelData, gridData, boundaryData]) => { setWeather(weatherData); setModelInfo(modelData); setForecastGrid(gridData.points || []); setBoundary(boundaryData); setError(""); })
       .catch(() => setError("Le service météo est momentanément indisponible."))
       .finally(() => setLoading(false));
   }, [location]);
@@ -137,7 +160,7 @@ export default function App() {
         <section className="workspace" id="carte">
           <div className="map-card">
             <div className="map-toolbar"><SearchBox onSelect={selectLocation} /><span className="map-hint">Cliquez sur la carte pour explorer une zone</span></div>
-            <div className="map-frame"><MapContainer center={[location.latitude, location.longitude]} zoom={9} scrollWheelZoom className="map"><TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /><MapViewport location={location} /><MapClick onSelect={selectLocation} /><CircleMarker center={[location.latitude, location.longitude]} radius={12} pathOptions={{ color: "#1b8dff", fillColor: "#55b4ff", fillOpacity: 0.75, weight: 3 }} /></MapContainer><div className="map-label"><span className="pulse" /> Zone observée <strong>{location.name}</strong></div></div>
+            <div className="map-frame"><MapContainer center={[location.latitude, location.longitude]} zoom={8} scrollWheelZoom className="map"><TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /><MapViewport location={location} /><MapClick onSelect={selectLocation} /><ForecastLayer points={forecastGrid} boundary={boundary} /><CircleMarker center={[location.latitude, location.longitude]} radius={13} pathOptions={{ color: "#0b3f70", fillColor: "#55b4ff", fillOpacity: 0.9, weight: 3 }} /></MapContainer><div className="map-label"><span className="pulse" /> Prévision au sol <strong>{forecastGrid.length} points</strong><span className="map-temperature-legend"><i /> frais <i className="warm" /> chaud</span></div></div>
           </div>
           <aside className="current-panel">
             <div className="panel-kicker">SITUATION ACTUELLE <span>•</span> {weather?.location?.timezone || "—"}</div>

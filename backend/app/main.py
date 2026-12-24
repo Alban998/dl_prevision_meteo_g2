@@ -71,7 +71,7 @@ def _weather_code_label(code: int | None) -> str:
 
 async def _get_json(url: str, params: dict[str, Any]) -> dict[str, Any]:
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with httpx.AsyncClient(timeout=20, trust_env=False) as client:
             response = await client.get(url, params=params)
             response.raise_for_status()
             return response.json()
@@ -149,6 +149,57 @@ async def weather(
         "units": {"temperature": "°C", "wind": "km/h", "precipitation": "mm"},
         "source": "Open-Meteo / ERA5",
     }
+
+
+def _grid_coordinates(lat: float, lon: float, rows: int = 5, cols: int = 5) -> tuple[list[float], list[float]]:
+    """Create a compact forecast grid around the selected point."""
+    lats = [round(lat - 0.35 + (0.70 * row / (rows - 1)), 4) for row in range(rows)]
+    lons = [round(lon - 0.45 + (0.90 * col / (cols - 1)), 4) for col in range(cols)]
+    return lats, lons
+
+
+@app.get("/api/grid")
+async def weather_grid(
+    lat: float = Query(34.02, ge=-90, le=90),
+    lon: float = Query(-6.83, ge=-180, le=180),
+) -> dict[str, Any]:
+    """Return a temperature field suitable for a Leaflet thematic layer."""
+    lats, lons = _grid_coordinates(lat, lon)
+    coordinates = [(grid_lat, grid_lon) for grid_lat in lats for grid_lon in lons]
+    payload = await _get_json(
+        OPEN_METEO_FORECAST,
+        {
+            "latitude": ",".join(str(value) for value, _ in coordinates),
+            "longitude": ",".join(str(value) for _, value in coordinates),
+            "timezone": "auto",
+            "forecast_days": 1,
+            "current": ["temperature_2m", "weather_code", "wind_speed_10m"],
+        },
+    )
+    items = payload if isinstance(payload, list) else [payload]
+    points = []
+    for (grid_lat, grid_lon), item in zip(coordinates, items):
+        current = item.get("current", {})
+        points.append({
+            "lat": grid_lat,
+            "lon": grid_lon,
+            "temperature": current.get("temperature_2m"),
+            "weather_code": current.get("weather_code"),
+            "weather_label": _weather_code_label(current.get("weather_code")),
+            "wind_speed": current.get("wind_speed_10m"),
+        })
+    return {"center": {"lat": lat, "lon": lon}, "points": points, "source": "Open-Meteo / ERA5"}
+
+
+@app.get("/api/boundary")
+async def boundary() -> dict[str, Any]:
+    boundary_path = ROOT / "data" / "rabat-sale-kenitra.geojson"
+    if not boundary_path.exists():
+        return {"type": "FeatureCollection", "features": []}
+    try:
+        return json.loads(boundary_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=500, detail="La couche géographique est invalide.") from exc
 
 
 @app.get("/api/model-info")
