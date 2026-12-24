@@ -17,6 +17,7 @@ import {
   GeoJSON,
   MapContainer,
   Popup,
+  Rectangle,
   TileLayer,
   useMap,
   useMapEvents,
@@ -64,11 +65,45 @@ function temperatureColor(value) {
 }
 
 function ForecastLayer({ points, boundary }) {
+  const coordinatePairs = [];
+  const collectCoordinates = (value) => {
+    if (!Array.isArray(value)) return;
+    if (typeof value[0] === "number" && typeof value[1] === "number") coordinatePairs.push(value);
+    else value.forEach(collectCoordinates);
+  };
+  collectCoordinates(boundary?.features?.[0]?.geometry?.coordinates || []);
+  const longitudes = coordinatePairs.map((coordinate) => coordinate[0]);
+  const latitudes = coordinatePairs.map((coordinate) => coordinate[1]);
+  const west = Math.min(...longitudes);
+  const east = Math.max(...longitudes);
+  const south = Math.min(...latitudes);
+  const north = Math.max(...latitudes);
+  const rows = 18;
+  const cols = 24;
+  const interpolate = (lat, lon) => {
+    let weighted = 0;
+    let weights = 0;
+    points.forEach((point) => {
+      const distance = Math.max(0.02, Math.hypot((point.lat - lat) * 1.15, point.lon - lon));
+      const weight = 1 / (distance * distance);
+      weighted += Number(point.temperature || 0) * weight;
+      weights += weight;
+    });
+    return weights ? weighted / weights : 0;
+  };
+  const cells = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const lat1 = south + ((north - south) * row) / rows;
+      const lat2 = south + ((north - south) * (row + 1)) / rows;
+      const lon1 = west + ((east - west) * col) / cols;
+      const lon2 = west + ((east - west) * (col + 1)) / cols;
+      cells.push({ lat: (lat1 + lat2) / 2, lon: (lon1 + lon2) / 2, lat1, lat2, lon1, lon2, temperature: interpolate((lat1 + lat2) / 2, (lon1 + lon2) / 2) });
+    }
+  }
   return <>
     {boundary?.features?.length > 0 && <GeoJSON data={boundary} style={{ color: "#135a91", weight: 2, fillColor: "#3b9be826", fillOpacity: 0.14, dashArray: "6 5" }} />}
-    {points.map((point) => <CircleMarker key={`${point.lat}-${point.lon}`} center={[point.lat, point.lon]} radius={10} pathOptions={{ color: temperatureColor(point.temperature), fillColor: temperatureColor(point.temperature), fillOpacity: 0.76, weight: 1.5 }}>
-      <Popup><strong>{formatTemperature(point.temperature)}C</strong><br />{point.weather_label}<br /><small>Vent {Math.round(point.wind_speed || 0)} km/h</small></Popup>
-    </CircleMarker>)}
+    {cells.map((cell) => <Rectangle key={`${cell.lat}-${cell.lon}`} bounds={[[cell.lat1, cell.lon1], [cell.lat2, cell.lon2]]} pathOptions={{ color: temperatureColor(cell.temperature), fillColor: temperatureColor(cell.temperature), fillOpacity: 0.48, weight: 0 }}><Popup><strong>{formatTemperature(cell.temperature)}C</strong><br />Interpolation spatiale de la température</Popup></Rectangle>)}
   </>;
 }
 
@@ -116,6 +151,7 @@ export default function App() {
   const [modelInfo, setModelInfo] = useState(null);
   const [forecastGrid, setForecastGrid] = useState([]);
   const [boundary, setBoundary] = useState(null);
+  const [selectedDay, setSelectedDay] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -127,19 +163,20 @@ export default function App() {
       fetch(`${API_BASE}/api/grid?lat=${location.latitude}&lon=${location.longitude}`).then((response) => response.json()),
       fetch(`${API_BASE}/api/boundary`).then((response) => response.json()),
     ])
-      .then(([weatherData, modelData, gridData, boundaryData]) => { setWeather(weatherData); setModelInfo(modelData); setForecastGrid(gridData.points || []); setBoundary(boundaryData); setError(""); })
+      .then(([weatherData, modelData, gridData, boundaryData]) => { setWeather(weatherData); setModelInfo(modelData); setForecastGrid(gridData.points || []); setBoundary(boundaryData); setSelectedDay(0); setError(""); })
       .catch(() => setError("Le service météo est momentanément indisponible."))
       .finally(() => setLoading(false));
   }, [location]);
 
   const chartData = useMemo(() => {
     if (!weather?.hourly?.time) return [];
-    return weather.hourly.time.slice(0, 24).map((time, index) => ({
+    const start = selectedDay * 24;
+    return weather.hourly.time.slice(start, start + 24).map((time, index) => ({
       time: new Date(time).toLocaleTimeString("fr-FR", { hour: "2-digit" }),
-      temperature: weather.hourly.temperature_2m[index],
-      precipitation: weather.hourly.precipitation_probability[index],
+      temperature: weather.hourly.temperature_2m[start + index],
+      precipitation: weather.hourly.precipitation_probability[start + index],
     }));
-  }, [weather]);
+  }, [weather, selectedDay]);
 
   const daily = weather?.daily?.time || [];
   const current = weather?.current || {};
@@ -170,7 +207,7 @@ export default function App() {
           </aside>
         </section>
 
-        <section className="forecast-section" id="previsions"><div className="section-heading"><div><p className="eyebrow">HORIZON À 7 JOURS</p><h2>La semaine en un regard</h2></div><span className="forecast-note">Températures moyennes prévues</span></div><div className="forecast-grid">{daily.map((day, index) => <article className={index === 0 ? "day-card selected" : "day-card"} key={day}><span>{formatDay(day, index)}</span><div className="day-icon">{weatherIcon(weather.daily.weather_code[index])}</div><strong>{formatTemperature(weather.daily.temperature_2m_max[index])}</strong><small>{formatTemperature(weather.daily.temperature_2m_min[index])}</small><p>{weather.daily.weather_labels[index]}</p><div className="rain-prob"><CloudRain size={13} /> {weather.daily.precipitation_probability_max[index] ?? 0}%</div></article>)}</div></section>
+        <section className="forecast-section" id="previsions"><div className="section-heading"><div><p className="eyebrow">HORIZON À 7 JOURS</p><h2>La semaine en un regard</h2></div><span className="forecast-note">Sélectionnez un jour pour explorer sa courbe horaire</span></div><div className="forecast-grid">{daily.map((day, index) => <button className={index === selectedDay ? "day-card selected" : "day-card"} key={day} onClick={() => setSelectedDay(index)} aria-pressed={index === selectedDay}><span>{formatDay(day, index)}</span><div className="day-icon">{weatherIcon(weather.daily.weather_code[index])}</div><strong>{formatTemperature(weather.daily.temperature_2m_max[index])}</strong><small>{formatTemperature(weather.daily.temperature_2m_min[index])}</small><p>{weather.daily.weather_labels[index]}</p><div className="rain-prob"><CloudRain size={13} /> {weather.daily.precipitation_probability_max[index] ?? 0}%</div></button>)}</div></section>
 
         <section className="analysis-section" id="analyse"><div className="chart-card"><div className="section-heading"><div><p className="eyebrow">ÉVOLUTION SUR 24 HEURES</p><h2>Température & précipitations</h2></div><span className="chart-legend"><i /> Température <i className="rain-dot" /> Probabilité de pluie</span></div><div className="chart"><ResponsiveContainer width="100%" height={230}><LineChart data={chartData}><XAxis dataKey="time" tickLine={false} axisLine={false} interval={3} /><YAxis yAxisId="temp" tickLine={false} axisLine={false} width={34} /><YAxis yAxisId="rain" orientation="right" domain={[0, 100]} hide /><Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #dce5ef" }} /><Line yAxisId="temp" type="monotone" dataKey="temperature" stroke="#1687f8" strokeWidth={3} dot={false} /><Line yAxisId="rain" type="monotone" dataKey="precipitation" stroke="#8f79e8" strokeWidth={2} dot={false} strokeDasharray="5 5" /></LineChart></ResponsiveContainer></div></div><div className="model-card"><div className="model-icon"><Sparkles size={18} /></div><p className="eyebrow">INTELLIGENCE LOCALE</p><h3>Prévision GRU</h3><p>Un modèle entraîné sur les données historiques de Rabat-Salé pour une lecture complémentaire à J+1.</p><div className="model-meta"><span>Contexte</span><strong>{modelInfo?.context_days || 7} jours</strong><span>Périmètre</span><strong>{modelInfo?.scope || "Rabat-Salé"}</strong></div><small>{modelInfo?.note || ""}</small></div></section>
       </main>

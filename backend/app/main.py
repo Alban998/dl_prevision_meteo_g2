@@ -151,11 +151,33 @@ async def weather(
     }
 
 
-def _grid_coordinates(lat: float, lon: float, rows: int = 5, cols: int = 5) -> tuple[list[float], list[float]]:
-    """Create a compact forecast grid around the selected point."""
-    lats = [round(lat - 0.35 + (0.70 * row / (rows - 1)), 4) for row in range(rows)]
-    lons = [round(lon - 0.45 + (0.90 * col / (cols - 1)), 4) for col in range(cols)]
-    return lats, lons
+def _geometry_bounds(value: Any) -> list[float]:
+    if isinstance(value, list) and value and isinstance(value[0], (int, float)):
+        return [float(value[0]), float(value[1]), float(value[0]), float(value[1])]
+    bounds = [float("inf"), float("inf"), float("-inf"), float("-inf")]
+    for item in value or []:
+        child = _geometry_bounds(item)
+        bounds[0] = min(bounds[0], child[0]); bounds[1] = min(bounds[1], child[1])
+        bounds[2] = max(bounds[2], child[2]); bounds[3] = max(bounds[3], child[3])
+    return bounds
+
+
+def _study_bounds() -> list[float]:
+    boundary_path = ROOT / "data" / "rabat-sale-kenitra.geojson"
+    if boundary_path.exists():
+        boundary = json.loads(boundary_path.read_text(encoding="utf-8"))
+        geometries = [feature.get("geometry", {}).get("coordinates", []) for feature in boundary.get("features", [])]
+        return _geometry_bounds(geometries)
+    return [-7.32, 33.66, -5.52, 34.92]
+
+
+def _grid_coordinates(rows: int = 8, cols: int = 9) -> list[tuple[float, float]]:
+    west, south, east, north = _study_bounds()
+    return [
+        (round(south + (north - south) * row / (rows - 1), 4), round(west + (east - west) * col / (cols - 1), 4))
+        for row in range(rows)
+        for col in range(cols)
+    ]
 
 
 @app.get("/api/grid")
@@ -164,8 +186,7 @@ async def weather_grid(
     lon: float = Query(-6.83, ge=-180, le=180),
 ) -> dict[str, Any]:
     """Return a temperature field suitable for a Leaflet thematic layer."""
-    lats, lons = _grid_coordinates(lat, lon)
-    coordinates = [(grid_lat, grid_lon) for grid_lat in lats for grid_lon in lons]
+    coordinates = _grid_coordinates()
     payload = await _get_json(
         OPEN_METEO_FORECAST,
         {

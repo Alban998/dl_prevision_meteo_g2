@@ -148,3 +148,8 @@ Le frontend est alors disponible sur `http://localhost:8080`.
 Pour Netlify, le frontend peut être déployé comme site statique avec la
 variable `VITE_API_URL` pointant vers l'URL publique de l'API FastAPI. Le
 backend doit être hébergé séparément sur un service compatible Docker.
+
+La frontière utilisée par la carte est dérivée de `data/communes_maroc2.gpkg`
+avec `scripts/prepare_weather_zone.py`. La grille météo est interpolée côté
+frontend à partir des points Open-Meteo afin d'obtenir une surface continue,
+plutôt qu'un affichage limité à des marqueurs ponctuels.
