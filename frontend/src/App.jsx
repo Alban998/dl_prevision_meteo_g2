@@ -162,6 +162,7 @@ export default function App() {
         <section className="card">
           <h2>Prévision locale GRU</h2>
           <p>Modèle entraîné sur l’historique de {modelInfo?.scope || "Rabat-Salé"}, avec {modelInfo?.context_days || 7} jours de contexte. {modelInfo?.note}</p>
+          <a className="github-link" href="https://github.com/Alban998/dl_prevision_meteo_g2" target="_blank" rel="noreferrer">Voir le projet sur GitHub ↗</a>
         </section>
       </main>
       <footer><span>© 2026 Alban Komla HENOVI</span><span>Projet Deep Learning · MSCM</span><span>Supervision : Mme Ayah LYACOUBI</span></footer>

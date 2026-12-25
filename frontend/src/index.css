@@ -54,6 +54,7 @@ p, small { color: #c3d0ea; line-height: 1.5; }
 .dot { width: 16px; height: 16px; border-radius: 50%; background: #ffc857; border: 3px solid #fff; box-shadow: 0 0 0 7px #ffc85744; }
 .error { color: #ffc4c4; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 11px; color: #8fa0c2; }
+.github-link { display: inline-flex; margin-top: 8px; color: #ffd166; font-size: 12px; font-weight: 700; text-decoration: none; }.github-link:hover { color: #fff; text-decoration: underline; }
 @media (max-width: 800px) {
   .top { grid-template-columns: 1fr; }
   .brand, .ghost span { display: none; }
