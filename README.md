@@ -4,6 +4,12 @@
 **Cours :** Atelier de Deep Learning dans le cadre du cours de Machine Learning, Deep Learning et Image Processing
 **Sous la supervision de :** Mme Ayah LYACOUBI
 
+## Accès rapide
+
+- [Dépôt GitHub](https://github.com/Alban998/dl_prevision_meteo_g2)
+- [GeoWeb Météo Atlas](https://meteo-atlas-web.onrender.com/)
+- [Documentation interactive de l'API](https://meteo-atlas-api.onrender.com/docs)
+
 ## Objectif
 
 Ce projet étudie la prévision de la température moyenne du lendemain à partir
@@ -64,10 +70,14 @@ après fine-tuning.
 dl_prevision_meteo_g2/
 ├── data/                         # données générées localement
 ├── models/                       # poids et paramètres sauvegardés
+├── backend/                      # API FastAPI et Dockerfile
+├── frontend/                     # interface React/Vite et carte Leaflet
 ├── notebooks/
 │   └── 01_weather_forecasting.ipynb
 ├── src/                          # code factorisé du projet
 ├── tests/                        # tests futurs
+├── docker-compose.yml            # exécution locale des deux services
+├── render.yaml                   # configuration du déploiement Render
 ├── requirements.txt
 └── README.md
 ```
@@ -112,6 +122,16 @@ entre l'entraînement et le test.
 
 ## Géoweb — Météo Atlas
 
+### Version en ligne
+
+Le GeoWeb est accessible à l'adresse suivante :
+
+**[Ouvrir Météo Atlas](https://meteo-atlas-web.onrender.com/)**
+
+L'API FastAPI est disponible séparément avec sa documentation Swagger :
+
+**[Ouvrir la documentation de l'API](https://meteo-atlas-api.onrender.com/docs)**
+
 Le projet comprend une interface cartographique premium construite avec React,
 Leaflet et une API FastAPI. Elle permet de rechercher une ville, d'explorer la
 carte par clic, de consulter la situation actuelle, les prévisions à 7 jours et
@@ -145,9 +165,16 @@ docker compose up --build
 
 Le frontend est alors disponible sur `http://localhost:8080`.
 
-Pour Netlify, le frontend peut être déployé comme site statique avec la
-variable `VITE_API_URL` pointant vers l'URL publique de l'API FastAPI. Le
-backend doit être hébergé séparément sur un service compatible Docker.
+### Déploiement Render
+
+Le déploiement est décrit dans `render.yaml` et comprend deux services :
+
+- `meteo-atlas-api` : API FastAPI exécutée avec Docker ;
+- `meteo-atlas-web` : interface React publiée comme site statique.
+
+La variable `VITE_API_URL` doit pointer vers l'URL publique de l'API et
+`CORS_ORIGINS` vers celle du frontend. Les deux services peuvent être
+synchronisés automatiquement avec la branche `master`.
 
 La frontière utilisée par la carte est dérivée de `data/communes_maroc2.gpkg`
 avec `scripts/prepare_weather_zone.py`. La grille météo est interpolée côté
