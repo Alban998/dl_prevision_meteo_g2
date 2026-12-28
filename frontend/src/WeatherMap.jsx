@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { ImageOverlay, MapContainer, Marker, Polygon, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { ImageOverlay, MapContainer, Marker, Polygon, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import { Maximize2, Minimize2 } from "lucide-react";
+import { directWeather } from "./openMeteo";
 
 const CITIES = [["Rabat", 34.02, -6.83], ["Kénitra", 34.26, -6.58], ["Khémisset", 33.82, -6.07], ["Sidi Kacem", 34.22, -5.71], ["Souk El Arbaa", 34.68, -6.0]];
 const STOPS = [[59, 130, 246], [34, 211, 238], [74, 222, 128], [250, 204, 21], [249, 115, 22]];
@@ -47,9 +48,9 @@ function buildField(ring, points) {
   return { url: canvas.toDataURL(), bounds: [[south, west], [north, east]], min, max };
 }
 
-function Behaviour({ location, expanded, onSelect }) {
+function Behaviour({ location, expanded, onMapClick }) {
   const map = useMap();
-  useMapEvents({ click: (e) => onSelect({ name: "Point sélectionné", latitude: e.latlng.lat, longitude: e.latlng.lng }) });
+  useMapEvents({ click: (e) => onMapClick(e.latlng.lat, e.latlng.lng) });
   useEffect(() => {
     const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
     observer.observe(map.getContainer());
@@ -71,9 +72,27 @@ function WeatherMap({ location, points, boundary, onSelect }) {
   const [satellite, setSatellite] = useState(false);
   const [layer, setLayer] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [selectedPoint, setSelectedPoint] = useState(null);
   const ring = boundary?.features?.[0]?.geometry?.coordinates?.[0];
   const valid = useMemo(() => points.filter((p) => Number.isFinite(p.temperature)), [points]);
   const field = useMemo(() => (ring && valid.length ? buildField(ring, valid) : null), [ring, valid]);
+
+  const selectPoint = async (lat, lon, name = "Point sélectionné") => {
+    const estimatedTemperature = valid.length ? interpolate(valid, lat, lon) : null;
+    const point = { lat, lon, name, temperature: estimatedTemperature, loading: true, weather: null };
+    setSelectedPoint(point);
+    onSelect({ name, latitude: lat, longitude: lon, country: "Maroc" });
+    const reverseUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=fr`;
+    const [weatherResult, placeResult] = await Promise.allSettled([
+      directWeather({ latitude: lat, longitude: lon }),
+      fetch(reverseUrl).then((response) => (response.ok ? response.json() : null)),
+    ]);
+    const weather = weatherResult.status === "fulfilled" ? weatherResult.value : null;
+    const place = placeResult.status === "fulfilled" ? placeResult.value : null;
+    const address = place?.address || {};
+    const commune = address.municipality || address.town || address.city || address.village || address.county || "Région Rabat-Salé-Kénitra";
+    setSelectedPoint((current) => current ? { ...current, name: commune, commune, weather, loading: false } : current);
+  };
 
   useEffect(() => {
     if (!expanded) return;
@@ -91,10 +110,24 @@ function WeatherMap({ location, points, boundary, onSelect }) {
         {ring && <Polygon positions={ring.map(([lon, lat]) => [lat, lon])} interactive={false} pathOptions={{ color: "#fff", weight: 1.5, fill: false }} />}
         {valid.length > 0 && CITIES.map(([name, lat, lon]) => (
           <Marker key={name} position={[lat, lon]} icon={pin(`${name} <b>${Math.round(interpolate(valid, lat, lon))}°</b>`, "chip")}
-            eventHandlers={{ click: () => onSelect({ name, latitude: lat, longitude: lon, country: "Maroc" }) }} />
+            eventHandlers={{ click: () => selectPoint(lat, lon, name) }} />
         ))}
         <Marker position={[location.latitude, location.longitude]} icon={pin("", "dot")} interactive={false} />
-        <Behaviour location={location} expanded={expanded} onSelect={onSelect} />
+        <Behaviour location={location} expanded={expanded} onMapClick={selectPoint} />
+        {selectedPoint && <Popup position={[selectedPoint.lat, selectedPoint.lon]} closeButton>
+          <div className="weather-popup">
+            <strong>{selectedPoint.commune || selectedPoint.name}</strong>
+            <small>{selectedPoint.lat.toFixed(4)}° N · {Math.abs(selectedPoint.lon).toFixed(4)}° O</small>
+            {selectedPoint.loading ? <span>Chargement des conditions météo…</span> : selectedPoint.weather ? <>
+              <b className="popup-temperature">{Math.round(selectedPoint.weather.current.temperature_2m)}°C</b>
+              <span>{selectedPoint.weather.current.weather_label}</span>
+              <span>Ressenti : {Math.round(selectedPoint.weather.current.apparent_temperature)}°C</span>
+              <span>Vent : {Math.round(selectedPoint.weather.current.wind_speed_10m)} km/h</span>
+              <span>Humidité : {selectedPoint.weather.current.relative_humidity_2m}%</span>
+              <span>Précipitations : {selectedPoint.weather.current.precipitation ?? 0} mm</span>
+            </> : <span>Conditions météo indisponibles.</span>}
+          </div>
+        </Popup>}
       </MapContainer>
       <div className="map-controls">
         <button aria-pressed={layer} onClick={() => setLayer(!layer)}>Température</button>

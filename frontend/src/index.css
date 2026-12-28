@@ -52,6 +52,7 @@ p, small { color: #c3d0ea; line-height: 1.5; }
 .pin span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
 .chip { background: #0d1830e6; color: #fff; border-radius: 99px; padding: 4px 9px; font-size: 11px; }
 .dot { width: 16px; height: 16px; border-radius: 50%; background: #ffc857; border: 3px solid #fff; box-shadow: 0 0 0 7px #ffc85744; }
+.weather-popup { display: grid; gap: 4px; min-width: 190px; color: #14213d; }.weather-popup strong { font-size: 14px; }.weather-popup small { color: #71809b; font-size: 10px; }.weather-popup span { font-size: 11px; }.weather-popup .popup-temperature { color: #1464d2; font-size: 24px; margin: 2px 0; }
 .error { color: #ffc4c4; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 11px; color: #8fa0c2; }
 .github-link { display: inline-flex; margin-top: 8px; color: #ffd166; font-size: 12px; font-weight: 700; text-decoration: none; }.github-link:hover { color: #fff; text-decoration: underline; }
