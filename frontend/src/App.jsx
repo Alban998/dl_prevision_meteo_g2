@@ -182,11 +182,11 @@ export default function App() {
           <h2>Prévision locale GRU</h2>
           <p>Modèle entraîné sur l’historique de {modelInfo?.scope || "Rabat-Salé"}, avec {modelInfo?.context_days || 7} jours de contexte. {modelInfo?.note}</p>
           <div className="gru-comparison">
-            <div><span>GRU — J+1</span><strong>{formatTemperature(gruForecast?.prediction)}</strong></div>
-            <div><span>Open-Meteo — J+1</span><strong>{formatTemperature(openMeteoNextMean)}</strong></div>
+            <div><span>GRU — Demain</span><strong>{formatTemperature(gruForecast?.prediction)}</strong></div>
+            <div><span>Open-Meteo — Demain</span><strong>{formatTemperature(openMeteoNextMean)}</strong></div>
             <div><span>Écart GRU / référence</span><strong>{gruDifference == null ? "—" : `${gruDifference >= 0 ? "+" : ""}${gruDifference.toFixed(1)}°`}</strong></div>
           </div>
-          <small className="comparison-note">La comparaison porte sur la température moyenne journalière à J+1. Open-Meteo reste la référence opérationnelle affichée par la carte.</small>
+          <small className="comparison-note">La comparaison porte sur la température moyenne journalière de demain (J+1). Open-Meteo reste la référence opérationnelle affichée par la carte.</small>
           <a className="github-link" href="https://github.com/Alban998/dl_prevision_meteo_g2" target="_blank" rel="noreferrer">Voir le projet sur GitHub ↗</a>
         </section>
       </main>
