@@ -10,8 +10,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app ./app
 # main.py cherche ces dossiers à la racine du conteneur
-COPY models ./models
-COPY data/rabat-sale-kenitra.geojson ./data/
+COPY models /models
+COPY data/rabat-sale-kenitra.geojson /data/
 
 EXPOSE 8000
 CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
