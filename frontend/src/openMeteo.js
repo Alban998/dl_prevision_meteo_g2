@@ -14,7 +14,7 @@ export async function directWeather({ latitude, longitude }, signal) {
     latitude, longitude, timezone: "auto", forecast_days: 7,
     current: "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m",
     hourly: "temperature_2m,precipitation_probability,weather_code",
-    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
+    daily: "weather_code,temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
   }, signal);
   data.current.weather_label = label(data.current.weather_code);
   data.daily.weather_labels = data.daily.weather_code.map(label);

@@ -56,9 +56,11 @@ p, small { color: #c3d0ea; line-height: 1.5; }
 .error { color: #ffc4c4; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 11px; color: #8fa0c2; }
 .github-link { display: inline-flex; margin-top: 8px; color: #ffd166; font-size: 12px; font-weight: 700; text-decoration: none; }.github-link:hover { color: #fff; text-decoration: underline; }
+.gru-comparison { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }.gru-comparison div { background: #ffffff12; border: 1px solid #ffffff1f; border-radius: 12px; padding: 12px; }.gru-comparison span,.gru-comparison strong { display: block; }.gru-comparison span { color: #c3d0ea; font-size: 11px; }.gru-comparison strong { margin-top: 5px; color: #ffc857; font-size: 22px; }.comparison-note { display: block; margin-top: 12px; color: #c3d0ea; font-size: 11px; line-height: 1.5; }
 @media (max-width: 800px) {
   .top { grid-template-columns: 1fr; }
   .brand, .ghost span { display: none; }
 }
 @media (max-width: 420px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 650px) { .gru-comparison { grid-template-columns: 1fr; } }
 .tiles-dark { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }

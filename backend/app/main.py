@@ -9,6 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
+import torch
+import torch.nn as nn
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -42,6 +45,17 @@ class Location(BaseModel):
 
 class SearchResponse(BaseModel):
     results: list[Location]
+
+
+class WeatherGRU(nn.Module):
+    def __init__(self, input_size: int, hidden_size: int = 64):
+        super().__init__()
+        self.gru = nn.GRU(input_size, hidden_size, batch_first=True)
+        self.fc = nn.Linear(hidden_size, 1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        output, _ = self.gru(x)
+        return self.fc(output[:, -1, :]).squeeze(-1)
 
 
 def _weather_code_label(code: int | None) -> str:
@@ -146,6 +160,7 @@ async def weather(
             "hourly": ["temperature_2m", "precipitation_probability", "weather_code"],
             "daily": [
                 "weather_code",
+                "temperature_2m_mean",
                 "temperature_2m_max",
                 "temperature_2m_min",
                 "apparent_temperature_max",
@@ -253,5 +268,68 @@ async def model_info() -> dict[str, Any]:
         "horizon": "J+1",
         "context_days": 7,
         "note": "La prévision GRU est une estimation locale et ne remplace pas une prévision opérationnelle multi-sites.",
+    }
+
+
+@app.get("/api/gru-forecast")
+async def gru_forecast(
+    lat: float = Query(34.02, ge=-90, le=90),
+    lon: float = Query(-6.83, ge=-180, le=180),
+) -> dict[str, Any]:
+    """Run the trained local GRU on the latest seven daily weather records."""
+    checkpoint = ROOT / "models" / "gru_meteo.pth"
+    scaler_path = ROOT / "models" / "scaler_params.npz"
+    if not checkpoint.exists() or not scaler_path.exists():
+        raise HTTPException(status_code=503, detail="Les poids du modèle GRU sont indisponibles.")
+
+    payload = await _get_json(
+        OPEN_METEO_FORECAST,
+        {
+            "latitude": round(lat, 2),
+            "longitude": round(lon, 2),
+            "timezone": "Africa/Casablanca",
+            "past_days": 7,
+            "forecast_days": 1,
+            "daily": [
+                "temperature_2m_mean",
+                "precipitation_sum",
+                "surface_pressure_mean",
+                "wind_speed_10m_max",
+                "relative_humidity_2m_mean",
+            ],
+        },
+    )
+    daily = payload.get("daily", {})
+    feature_names = [
+        "temperature_2m_mean",
+        "precipitation_sum",
+        "surface_pressure_mean",
+        "wind_speed_10m_max",
+        "relative_humidity_2m_mean",
+    ]
+    rows = np.array([[daily.get(name, [])[index] for name in feature_names] for index in range(len(daily.get("time", [])))], dtype=np.float32)
+    if len(rows) < 7 or not np.isfinite(rows[-7:]).all():
+        raise HTTPException(status_code=503, detail="Données insuffisantes pour la prévision GRU.")
+
+    scaler = np.load(scaler_path)
+    means = scaler["means"].astype(np.float32)
+    stds = scaler["stds"].astype(np.float32)
+    scaled = (rows[-7:] - means) / np.where(stds == 0, 1, stds)
+    model = WeatherGRU(input_size=5)
+    model.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
+    model.eval()
+    with torch.no_grad():
+        prediction_scaled = model(torch.tensor(scaled[None, :, :], dtype=torch.float32)).item()
+    prediction = float(prediction_scaled * stds[0] + means[0])
+    last_observed_date = daily.get("time", [None])[-1]
+    forecast_date = (date.fromisoformat(last_observed_date) + timedelta(days=1)).isoformat() if last_observed_date else None
+    return {
+        "model": "GRU météo local",
+        "prediction": round(prediction, 2),
+        "date": forecast_date,
+        "latitude": lat,
+        "longitude": lon,
+        "context_days": 7,
+        "source": "Open-Meteo + modèle GRU entraîné localement",
     }
 

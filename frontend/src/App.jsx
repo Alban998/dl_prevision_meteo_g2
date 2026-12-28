@@ -71,6 +71,7 @@ export default function App() {
   const [location, setLocation] = useState(DEFAULT_LOCATION);
   const [weather, setWeather] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
+  const [gruForecast, setGruForecast] = useState(null);
   const [points, setPoints] = useState([]);
   const [boundary, setBoundary] = useState(null);
   const [selectedDay, setSelectedDay] = useState(0);
@@ -91,6 +92,9 @@ export default function App() {
       .catch((e) => { if (e.name === "AbortError") throw e; return directWeather(location, controller.signal); })
       .then((data) => { setWeather(data); setSelectedDay(0); setError(""); setLoading(false); })
       .catch((e) => { if (e.name !== "AbortError") { setWeather(null); setError("Le service météo est momentanément indisponible."); setLoading(false); } });
+    getJson(`/api/gru-forecast?lat=${location.latitude}&lon=${location.longitude}`)
+      .then(setGruForecast)
+      .catch(() => setGruForecast(null));
     return () => controller.abort();
   }, [location]);
 
@@ -107,6 +111,10 @@ export default function App() {
   const wet = [51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99].includes(current.weather_code);
   const sky = current.is_day === 0 ? "night" : wet || current.weather_code >= 3 ? "grey" : "clear";
   const clock = (value) => value?.slice(11, 16) || "—";
+  const openMeteoNextMean = daily.temperature_2m_mean?.[1];
+  const gruDifference = gruForecast?.prediction != null && openMeteoNextMean != null
+    ? gruForecast.prediction - openMeteoNextMean
+    : null;
 
   return (
     <div className={`app ${sky}`}>
@@ -162,6 +170,12 @@ export default function App() {
         <section className="card">
           <h2>Prévision locale GRU</h2>
           <p>Modèle entraîné sur l’historique de {modelInfo?.scope || "Rabat-Salé"}, avec {modelInfo?.context_days || 7} jours de contexte. {modelInfo?.note}</p>
+          <div className="gru-comparison">
+            <div><span>GRU — J+1</span><strong>{formatTemperature(gruForecast?.prediction)}</strong></div>
+            <div><span>Open-Meteo — J+1</span><strong>{formatTemperature(openMeteoNextMean)}</strong></div>
+            <div><span>Écart GRU / référence</span><strong>{gruDifference == null ? "—" : `${gruDifference >= 0 ? "+" : ""}${gruDifference.toFixed(1)}°`}</strong></div>
+          </div>
+          <small className="comparison-note">La comparaison porte sur la température moyenne journalière à J+1. Open-Meteo reste la référence opérationnelle affichée par la carte.</small>
           <a className="github-link" href="https://github.com/Alban998/dl_prevision_meteo_g2" target="_blank" rel="noreferrer">Voir le projet sur GitHub ↗</a>
         </section>
       </main>
