@@ -21,6 +21,19 @@ export async function directWeather({ latitude, longitude }, signal) {
   return data;
 }
 
+export async function directGruContext({ latitude, longitude }, signal) {
+  const data = await call({
+    latitude, longitude, timezone: "Africa/Casablanca", past_days: 7, forecast_days: 1,
+    daily: "temperature_2m_mean,precipitation_sum,surface_pressure_mean,wind_speed_10m_max,relative_humidity_2m_mean",
+  }, signal);
+  const names = ["temperature_2m_mean", "precipitation_sum", "surface_pressure_mean", "wind_speed_10m_max", "relative_humidity_2m_mean"];
+  const values = Array.from({ length: data.daily.time.length }, (_, index) => names.map((name) => data.daily[name][index])).slice(-7);
+  const last = data.daily.time[data.daily.time.length - 1];
+  const next = new Date(`${last}T12:00:00`);
+  next.setDate(next.getDate() + 1);
+  return { rows: values, forecast_date: next.toISOString().slice(0, 10), latitude, longitude };
+}
+
 export async function directGrid() {
   const coords = [];
   for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) coords.push([(33.66 + (1.26 * r) / 7).toFixed(4), (-7.32 + (1.8 * c) / 8).toFixed(4)]);

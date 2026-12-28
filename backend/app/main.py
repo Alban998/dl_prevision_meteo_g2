@@ -47,6 +47,13 @@ class SearchResponse(BaseModel):
     results: list[Location]
 
 
+class GRUPredictRequest(BaseModel):
+    rows: list[list[float]]
+    forecast_date: str | None = None
+    latitude: float = 34.02
+    longitude: float = -6.83
+
+
 class WeatherGRU(nn.Module):
     def __init__(self, input_size: int, hidden_size: int = 64):
         super().__init__()
@@ -271,6 +278,26 @@ async def model_info() -> dict[str, Any]:
     }
 
 
+def _run_gru(rows: list[list[float]]) -> float:
+    checkpoint = ROOT / "models" / "gru_meteo.pth"
+    scaler_path = ROOT / "models" / "scaler_params.npz"
+    if not checkpoint.exists() or not scaler_path.exists():
+        raise HTTPException(status_code=503, detail="Les poids du modèle GRU sont indisponibles.")
+    values = np.asarray(rows, dtype=np.float32)
+    if values.shape != (7, 5) or not np.isfinite(values).all():
+        raise HTTPException(status_code=422, detail="Le GRU attend une séquence de 7 jours et 5 variables.")
+    scaler = np.load(scaler_path)
+    means = scaler["means"].astype(np.float32)
+    stds = scaler["stds"].astype(np.float32)
+    scaled = (values - means) / np.where(stds == 0, 1, stds)
+    model = WeatherGRU(input_size=5)
+    model.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
+    model.eval()
+    with torch.no_grad():
+        prediction_scaled = model(torch.tensor(scaled[None, :, :], dtype=torch.float32)).item()
+    return float(prediction_scaled * stds[0] + means[0])
+
+
 @app.get("/api/gru-forecast")
 async def gru_forecast(
     lat: float = Query(34.02, ge=-90, le=90),
@@ -331,5 +358,20 @@ async def gru_forecast(
         "longitude": lon,
         "context_days": 7,
         "source": "Open-Meteo + modèle GRU entraîné localement",
+    }
+
+
+@app.post("/api/gru-predict")
+async def gru_predict(request: GRUPredictRequest) -> dict[str, Any]:
+    """Run the GRU on a seven-day context fetched by the visitor's browser."""
+    prediction = _run_gru(request.rows)
+    return {
+        "model": "GRU météo local",
+        "prediction": round(prediction, 2),
+        "date": request.forecast_date,
+        "latitude": request.latitude,
+        "longitude": request.longitude,
+        "context_days": 7,
+        "source": "Open-Meteo côté navigateur + modèle GRU entraîné localement",
     }
 

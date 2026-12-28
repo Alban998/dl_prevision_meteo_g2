@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CloudRain, Droplets, LocateFixed, Search, Thermometer, Wind, Sunrise, Sunset, X } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import WeatherMap from "./WeatherMap";
-import { directGrid, directWeather } from "./openMeteo";
+import { directGrid, directGruContext, directWeather } from "./openMeteo";
 
 const DEFAULT_LOCATION = { name: "Rabat-Salé", latitude: 34.02, longitude: -6.83, country: "Maroc" };
 const API_BASE = import.meta.env.VITE_API_URL || "";
@@ -67,6 +67,12 @@ const getJson = async (path, signal) => {
   return response.json();
 };
 
+const postJson = async (path, body, signal) => {
+  const response = await fetch(`${API_BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  if (!response.ok) throw new Error(response.status);
+  return response.json();
+};
+
 export default function App() {
   const [location, setLocation] = useState(DEFAULT_LOCATION);
   const [weather, setWeather] = useState(null);
@@ -93,8 +99,13 @@ export default function App() {
       .then((data) => { setWeather(data); setSelectedDay(0); setError(""); setLoading(false); })
       .catch((e) => { if (e.name !== "AbortError") { setWeather(null); setError("Le service météo est momentanément indisponible."); setLoading(false); } });
     getJson(`/api/gru-forecast?lat=${location.latitude}&lon=${location.longitude}`)
+      .catch(async (error) => {
+        if (error.name === "AbortError") throw error;
+        const context = await directGruContext(location, controller.signal);
+        return postJson("/api/gru-predict", context, controller.signal);
+      })
       .then(setGruForecast)
-      .catch(() => setGruForecast(null));
+      .catch((error) => { if (error.name !== "AbortError") setGruForecast(null); });
     return () => controller.abort();
   }, [location]);
 
