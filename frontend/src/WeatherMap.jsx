@@ -86,8 +86,7 @@ function WeatherMap({ location, points, boundary, onSelect }) {
   return (
     <div className={expanded ? "map-frame expanded" : "map-frame"}>
       <MapContainer center={[location.latitude, location.longitude]} zoom={8} className="map">
-        <TileLayer key={String(satellite)} className={satellite ? "" : "tiles-dark"} attribution={satellite ? "Tiles &copy; Esri" : "&copy; OpenStreetMap"}
-          url={satellite ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" : "https://tile.openstreetmap.org/{z}/{x}/{y}.png"} />
+        <TileLayer key={String(satellite)} className={satellite ? "" : "tiles-dark"} attribution="Tiles &copy; Esri" url={satellite ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"} />
         {layer && field && <ImageOverlay url={field.url} bounds={field.bounds} opacity={0.55} />}
         {ring && <Polygon positions={ring.map(([lon, lat]) => [lat, lon])} interactive={false} pathOptions={{ color: "#fff", weight: 1.5, fill: false }} />}
         {valid.length > 0 && CITIES.map(([name, lat, lon]) => (
@@ -99,7 +98,7 @@ function WeatherMap({ location, points, boundary, onSelect }) {
       </MapContainer>
       <div className="map-controls">
         <button aria-pressed={layer} onClick={() => setLayer(!layer)}>Température</button>
-        <button aria-pressed={satellite} onClick={() => setSatellite(!satellite)}>Satellite</button>
+        <button aria-pressed={satellite} onClick={() => setSatellite(!satellite)}>{satellite ? "Carte ESRI" : "Satellite"}</button>
         <button onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Réduire la carte" : "Agrandir la carte"}>{expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
       </div>
       {layer && field && <div className="legend">{Math.round(field.min)}°<i />{Math.round(field.max)}°</div>}
